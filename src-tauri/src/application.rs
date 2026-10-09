@@ -139,6 +139,31 @@ mod tests {
     }
 
     #[test]
+    fn adding_files_is_window_scoped_and_preserves_existing_queries() {
+        let (root, state, source) = setup("window_file_delivery");
+        let extra = root.join("extra file.csv");
+        std::fs::write(&extra, "id,value\n3,extra\n").unwrap();
+        add_paths(&state, "win-1", vec![source.clone()]).unwrap();
+        let retained = start_query(&state, "win-1", "SELECT * FROM data", 10).unwrap();
+
+        // A Finder open receives a separate window, even for the same source.
+        add_paths(&state, "win-2", vec![source]).unwrap();
+        // A drop adds to the receiving window rather than replacing its files.
+        let receiving = add_paths(&state, "win-1", vec![extra]).unwrap();
+        assert_eq!(receiving.files.len(), 2);
+        assert_eq!(environment_info(&state, "win-2").unwrap().files.len(), 1);
+        assert_eq!(
+            count_query(&state, "win-1", retained.query_id)
+                .unwrap()
+                .total_rows,
+            2
+        );
+        assert!(count_query(&state, "win-2", retained.query_id).is_err());
+        drop(state);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn query_session_pages_counts_and_exports_one_snapshot() {
         let (root, state, source) = setup("session");
         add_paths(&state, "main", vec![source]).unwrap();

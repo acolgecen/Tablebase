@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   /* Neon-green-on-black palette, sampled from the app icon. */
   --bg: #07100a;
   --panel: #0c1810;
@@ -12,6 +13,11 @@
   --accent-glow: rgba(46, 232, 106, 0.35);
   --danger: #ff5c5c;
   --null: #557a60;
+  --row-stripe: rgba(46, 232, 106, 0.03);
+  --row-hover: rgba(46, 232, 106, 0.1);
+  --welcome-tint: rgba(46, 232, 106, 0.12);
+  --card-shadow: rgba(0, 0, 0, 0.5);
+  --dialog-backdrop: rgba(0, 0, 0, 0.6);
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
 
   /* Resizable editor height (driven by the splitter) */
@@ -30,7 +36,39 @@
   --mk-operator: #2ee86a;      /* accent green */
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f7faf8;
+  --panel: #ffffff;
+  --panel-2: #edf4ef;
+  --border: #cbdcd0;
+  --text: #182d20;
+  --muted: #526b5b;
+  --accent: #167d3b;
+  --accent-press: #106630;
+  --accent-ink: #ffffff;
+  --accent-glow: rgba(22, 125, 59, 0.16);
+  --danger: #b4232c;
+  --null: #617768;
+  --row-stripe: rgba(22, 125, 59, 0.025);
+  --row-hover: rgba(22, 125, 59, 0.09);
+  --welcome-tint: rgba(22, 125, 59, 0.07);
+  --card-shadow: rgba(24, 45, 32, 0.12);
+  --dialog-backdrop: rgba(24, 45, 32, 0.3);
+  --mk-bg: #ffffff;
+  --mk-fg: #182d20;
+  --mk-comment: #617768;
+  --mk-string: #6a5613;
+  --mk-number: #006f78;
+  --mk-keyword: #167d3b;
+  --mk-function: #536918;
+  --mk-type: #006580;
+  --mk-constant: #006f78;
+  --mk-operator: #167d3b;
+}
+
 * { box-sizing: border-box; }
+button { appearance: none; }
 
 html, body {
   margin: 0;
@@ -42,8 +80,7 @@ html, body {
 
 body {
   display: grid;
-  /* query navigation | file sidebar + workbench | status */
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
   height: 100vh;
   overflow: hidden;
 }
@@ -92,20 +129,27 @@ body.resizing .editor textarea { pointer-events: none; }
   filter: drop-shadow(0 0 4px var(--accent-glow));
 }
 /* Query tabs live in the former file-chip strip. */
-.query-tabs {
+.query-navigation {
   display: flex;
   align-self: stretch;
-  gap: 3px;
+  align-items: center;
+  gap: 5px;
   flex: 1;
   min-width: 80px;
   overflow-x: auto;
   scrollbar-width: thin;
 }
+.query-tabs {
+  display: flex;
+  align-self: stretch;
+  gap: 3px;
+  flex: none;
+}
 .query-tab {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  flex: 0 1 190px;
+  flex: 0 0 auto;
   min-width: 110px;
   max-width: 220px;
   padding: 5px 6px 5px 10px;
@@ -177,6 +221,7 @@ body.resizing .editor textarea { pointer-events: none; }
   flex-direction: column;
   gap: 10px;
   min-width: 0;
+  min-height: 0;
   padding: 12px 10px;
   background: var(--panel);
   border-right: 1px solid var(--border);
@@ -208,12 +253,37 @@ body.resizing .editor textarea { pointer-events: none; }
   text-align: center;
 }
 .sidebar-open { justify-content: center; width: 100%; padding-block: 7px; }
-.sidebar-help {
-  margin: auto 4px 0;
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.45;
+.theme-picker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
 }
+.theme-button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.theme-button:hover { background: var(--panel-2); color: var(--text); }
+.theme-button[aria-pressed="true"] {
+  background: var(--panel-2);
+  border-color: var(--border);
+  color: var(--accent);
+}
+.theme-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.theme-button .ico { width: 18px; height: 18px; }
+.sidebar-theme { flex: none; margin-top: auto; padding: 8px 4px 0; }
+.welcome-theme { align-self: stretch; margin-top: 20px; }
 .workbench {
   display: grid;
   grid-template-rows: var(--editor-h) 7px auto minmax(0, 1fr);
@@ -247,7 +317,7 @@ body.resizing .editor textarea { pointer-events: none; }
   border: 1px solid var(--border);
   border-radius: 8px;
 }
-.file-chip:hover { border-color: rgba(46, 232, 106, 0.55); }
+.file-chip:hover { border-color: var(--accent); }
 .file-chip-name {
   grid-area: name;
   font-size: 12px;
@@ -297,7 +367,7 @@ body.resizing .editor textarea { pointer-events: none; }
   line-height: 1;
   transition: border-color 0.12s, background 0.12s, box-shadow 0.12s;
 }
-.btn:hover:not(:disabled) { border-color: var(--accent); color: #fff; }
+.btn:hover:not(:disabled) { border-color: var(--accent); color: var(--text); }
 .btn:disabled { opacity: 0.4; cursor: default; }
 .icon-btn { padding: 5px 7px; }
 .btn-primary {
@@ -449,8 +519,8 @@ table.data-table {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.data-table tbody tr:nth-child(even) { background: rgba(46, 232, 106, 0.03); }
-.data-table tbody tr:hover { background: rgba(46, 232, 106, 0.1); }
+.data-table tbody tr:nth-child(even) { background: var(--row-stripe); }
+.data-table tbody tr:hover { background: var(--row-hover); }
 .row-num {
   color: var(--muted);
   text-align: right;
@@ -461,18 +531,23 @@ table.data-table {
 }
 .cell-null { color: var(--null); font-style: italic; }
 
-/* Status bar */
-.status {
-  padding: 6px 14px;
+/* Only errors need a notice; running work is indicated on its query tab. */
+.error-notice {
+  position: fixed;
+  top: 54px;
+  right: 14px;
+  z-index: 60;
+  max-width: min(520px, calc(100vw - 28px));
+  padding: 10px 14px;
   background: var(--panel);
-  border-top: 1px solid var(--border);
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px var(--card-shadow);
+  overflow-wrap: anywhere;
   font-family: var(--mono);
   font-size: 12px;
-  min-height: 28px;
-  color: var(--muted);
+  color: var(--danger);
 }
-.status.error { color: var(--danger); }
-.status.busy::after { content: " …"; }
 
 /* Dialog */
 dialog {
@@ -483,7 +558,7 @@ dialog {
   padding: 18px 20px;
   width: 320px;
 }
-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+dialog::backdrop { background: var(--dialog-backdrop); }
 .reimport-form h3 { margin: 0 0 4px; }
 .reimport-form label {
   display: flex;
@@ -508,7 +583,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
   display: grid;
   place-items: center;
   background:
-    radial-gradient(circle at 50% 38%, rgba(46, 232, 106, 0.12), transparent 60%),
+    radial-gradient(circle at 50% 38%, var(--welcome-tint), transparent 60%),
     var(--bg);
 }
 .welcome[hidden] { display: none; }
@@ -522,7 +597,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 14px;
-  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 18px 60px var(--card-shadow);
 }
 /* Logo stays perfectly still; two desynced glow layers pulse behind it.
    Different (non-harmonic) durations make the glow feel random, not periodic. */

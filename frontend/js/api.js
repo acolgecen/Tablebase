@@ -13,9 +13,14 @@ import * as contract from "./contracts.js";
 const invoke = window.__TAURI_INTERNALS__?.invoke ?? (() =>
   Promise.reject(new Error("Tablebase commands are available only in the desktop app.")));
 
-/** Open a native (multi-select) picker and add the files to this window. Resolves to EnvironmentInfo. */
-export function addFiles() {
-  return invoke("add_files").then(contract.environmentInfo);
+/** Add supplied paths, or open the native multi-select picker, in this window. */
+export function addFiles(paths = null) {
+  return invoke("add_files", { paths }).then(contract.environmentInfo);
+}
+
+/** Take the next Finder/drop delivery queued for this window, or null. */
+export function takePendingFiles() {
+  return invoke("take_pending_files");
 }
 
 /** Close one file in this window. Resolves to the updated EnvironmentInfo. */

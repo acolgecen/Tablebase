@@ -11,6 +11,7 @@ Each window is an independent workspace. Files are shared by the query tabs in t
 - Switch tabs without losing SQL drafts, results, pagination, or export access.
 - Keep existing tab results available after their source file is removed from the workspace.
 - Create additional windows with fully isolated files and query tabs.
+- Open CSV documents from Finder in new windows, or drop files into an existing workspace.
 - Stream source data into DuckDB instead of loading the entire file into application memory.
 - Auto-detect delimiters, headers, and column types with DuckDB `read_csv`.
 - Override delimiter, header detection, and SQL table names per file.
@@ -28,9 +29,15 @@ Create another independent workspace with **File → New Window** or `⌘N`. Ope
 
 The welcome screen provides actions to open files or quit. Both the welcome-screen Quit action and `⌘Q` ask for confirmation before quitting Tablebase and closing every open window, query tab, and retained result.
 
+Choose **Light** (sun), **System** (device), or **Dark** (starry moon) using the appearance buttons on the welcome screen or in the file sidebar. Hover over an icon for its label; the selected icon is highlighted. System is the default and follows macOS appearance changes. An explicit selection is remembered across windows and application restarts, including the native window appearance.
+
 ### Open and name files
 
 Select **Add files…** in the left sidebar to open the native multi-file picker. Tablebase accepts `.csv`, `.tsv`, and `.txt` files.
+
+Drag files onto any Tablebase window to add them to that window's workspace. Dropping files preserves its existing files and query tabs.
+
+Open a CSV from Finder with Tablebase to display it in a new independent window, including when Tablebase is already running. The packaged app registers as a CSV viewer. To make double-clicking CSV files use Tablebase, select a CSV in Finder, choose **Get Info → Open with → Tablebase → Change All…**. File associations require the built `.app`; they are not registered by `cargo run`.
 
 Opened files become SQL views with stable abbreviations:
 
@@ -161,8 +168,9 @@ Tablebase application
 
 | File | Responsibility |
 | --- | --- |
-| `main.rs` | Tauri setup, native menus and accelerators, focused-window tab events, and window cleanup |
+| `main.rs` | Tauri setup, native menus, Finder file-open and window drop events, and window cleanup |
 | `commands.rs` | Tauri adapters, native file dialogs, confirmed quit flow, and runtime window creation |
+| `file_open.rs` | Per-window native file delivery queues that survive frontend startup |
 | `application.rs` | UI-independent import, workspace, query, pagination, cancellation, and export use cases |
 | `model.rs` | Serializable data transferred between Rust and the frontend |
 | `error.rs` | Unified `AppError` and `AppResult` types |
@@ -182,6 +190,8 @@ Tablebase application
 | `index.html` | Welcome screen, query tabs, file sidebar, SQL editor, result controls, and import dialog |
 | `styles.css` | Two-column workspace, tab strip, result grid, and visual styling |
 | `js/api.js` | Contract-checked wrappers around Tauri commands |
+| `js/file_imports.js` | Serialized picker and native file imports, including startup deliveries |
+| `js/theme.js` | Saved appearance preference, system theme changes, and window synchronization |
 | `js/contracts.js` | Runtime verification of Rust response shapes |
 | `js/state.js` | Shared window environment and independent query-tab state |
 | `js/editor.js` | SQL tokenization, syntax highlighting, caret restoration, and editor shortcuts |
@@ -233,7 +243,7 @@ cd ../frontend
 npm test
 ```
 
-The Rust suite covers SQL guardrails, concurrent and option-aware caching, transactional workspace changes, multi-file joins, query-session lifetime, pagination, cancellation boundaries, and CSV export. The frontend suite covers command contracts, monotonic workspace updates, independent tab state, request generations, and tab-close isolation. Tests use temporary cache directories and never touch the production application cache.
+The Rust suite covers SQL guardrails, concurrent and option-aware caching, transactional workspace changes, multi-file joins, query-session lifetime, pagination, cancellation boundaries, CSV export, and per-window file delivery. The frontend suite covers command contracts, monotonic workspace updates, independent tab state, request generations, tab-close isolation, and serialized file imports. Tests use temporary cache directories and never touch the production application cache.
 
 ## macOS release build
 
@@ -273,4 +283,4 @@ The current bundle target is `.app` only. The script does not create a DMG or no
 - The UI does not expose a manual cancel button or determinate progress for queries and ingestion; closing a query tab still cancels that tab's active work.
 - Existing SQL is not rewritten when files are added, removed, renamed, or reconfigured.
 - Tabs, query history, and results are not persisted across application launches.
-- Finder **Open With**, saved tables, and editor autocomplete are not implemented.
+- Saved tables and editor autocomplete are not implemented.

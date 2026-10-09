@@ -6,6 +6,7 @@ import * as api from "./api.js";
 import { renderGrid, renderEmpty } from "./grid.js";
 import { createEditor } from "./editor.js";
 import { initSplitter } from "./splitter.js";
+import { createFileImports } from "./file_imports.js";
 import {
   state,
   activeTab,
@@ -77,8 +78,8 @@ function setTabStatus(tab, text, kind = "") {
 }
 
 function renderStatus(tab) {
-  ui.status.textContent = tab.status;
-  ui.status.className = `status ${tab.statusKind}`.trim();
+  ui.status.textContent = tab.statusKind === "error" ? tab.status : "";
+  ui.status.hidden = tab.statusKind !== "error";
 }
 
 function showError(tab, err) {
@@ -156,6 +157,7 @@ function addQueryTab({ sql = "", focus = true } = {}) {
   if (current) current.draftSql = editor.getValue();
   const tab = createQueryTab(sql);
   renderTabs();
+  ui.newTab.scrollIntoView({ block: "nearest", inline: "end" });
   renderActiveTab({ focus });
   return tab;
 }
@@ -217,12 +219,12 @@ function iconButton(symbol, title, kind) {
   return button;
 }
 
-async function addFiles() {
+async function addFiles(paths) {
   const tab = activeTab();
   if (tab) setTabStatus(tab, "Opening file(s)", "busy");
   try {
     const before = state.env.files.length;
-    const info = await api.addFiles();
+    const info = await api.addFiles(paths);
     if (!renderEnv(info)) return;
     const added = info.files.length - before;
     if (added <= 0) {
@@ -405,8 +407,17 @@ async function exportResults() {
 }
 
 // --- event wiring --------------------------------------------------------
-ui.open.addEventListener("click", addFiles);
-ui.welcomeOpen.addEventListener("click", addFiles);
+const fileImports = createFileImports({
+  takePendingFiles: api.takePendingFiles,
+  importFiles: addFiles,
+  onError: (error) => {
+    const tab = activeTab();
+    if (tab) showError(tab, error);
+  },
+});
+ui.open.addEventListener("click", () => fileImports.pick());
+ui.welcomeOpen.addEventListener("click", () => fileImports.pick());
+window.addEventListener("tablebase:open-files", () => fileImports.drain());
 ui.welcomeQuit.addEventListener("click", () => api.quit());
 ui.newTab.addEventListener("click", () => addQueryTab());
 ui.run.addEventListener("click", () => {
@@ -492,3 +503,4 @@ window.addEventListener("tablebase:close-query-tab", () => {
 renderTabs();
 renderActiveTab();
 syncEnv();
+fileImports.drain();

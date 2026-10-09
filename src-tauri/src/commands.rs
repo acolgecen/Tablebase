@@ -3,6 +3,7 @@
 
 use crate::application;
 use crate::error::{AppError, AppResult};
+use crate::file_open::PendingFiles;
 use crate::model::{EnvironmentInfo, ExportInfo, ImportOptions, QueryCount, QueryPage};
 use crate::state::AppState;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,10 +12,27 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 static QUIT_CONFIRMATION_OPEN: AtomicBool = AtomicBool::new(false);
 
+/// Consume one native delivery in the calling window. No notification is
+/// required at startup: the frontend also drains this queue once it loads.
 #[tauri::command]
-pub async fn add_files(app: AppHandle, window: WebviewWindow) -> AppResult<EnvironmentInfo> {
+pub fn take_pending_files(
+    app: AppHandle,
+    window: WebviewWindow,
+) -> AppResult<Option<Vec<std::path::PathBuf>>> {
+    app.state::<PendingFiles>().take(window.label())
+}
+
+#[tauri::command]
+pub async fn add_files(
+    app: AppHandle,
+    window: WebviewWindow,
+    paths: Option<Vec<std::path::PathBuf>>,
+) -> AppResult<EnvironmentInfo> {
     let label = window.label().to_string();
     run_off_main(move || {
+        if let Some(paths) = paths {
+            return application::add_paths(&app.state::<AppState>(), &label, paths);
+        }
         let picked = app
             .dialog()
             .file()
@@ -154,13 +172,24 @@ pub async fn export_results(
 
 #[tauri::command]
 pub fn new_window(app: AppHandle) -> AppResult<()> {
+    create_window(&app, Vec::new())
+}
+
+pub fn create_window(app: &AppHandle, paths: Vec<std::path::PathBuf>) -> AppResult<()> {
     let label = app.state::<AppState>().next_window_label();
-    WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html".into()))
+    // Queue before building: a fast frontend can request its files immediately.
+    app.state::<PendingFiles>().push(&label, paths)?;
+    let result = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("index.html".into()))
         .title("Tablebase")
         .inner_size(1280.0, 820.0)
         .min_inner_size(900.0, 600.0)
-        .build()
-        .map_err(|error| AppError::Internal(format!("could not create a new window: {error}")))?;
+        .build();
+    if let Err(error) = result {
+        app.state::<PendingFiles>().remove(&label);
+        return Err(AppError::Internal(format!(
+            "could not create a new window: {error}"
+        )));
+    }
     Ok(())
 }
 
