@@ -28,6 +28,8 @@ mod model;
 mod query;
 mod query_session;
 mod state;
+#[cfg(target_os = "macos")]
+mod updater;
 
 use state::AppState;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -36,6 +38,11 @@ use tauri::{DragDropEvent, Manager, RunEvent, WindowEvent};
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .setup(|_app| {
+            #[cfg(target_os = "macos")]
+            updater::initialize(_app.handle())?;
+            Ok(())
+        })
         .manage(AppState::new().expect("could not initialize Tablebase state"))
         .manage(file_open::PendingFiles::default())
         .menu(|app| {
@@ -104,6 +111,13 @@ fn main() {
             #[cfg(target_os = "macos")]
             let app_menu = {
                 let about = PredefinedMenuItem::about(app, None, None)?;
+                let check_updates = MenuItem::with_id(
+                    app,
+                    "check_updates",
+                    "Check for Updates…",
+                    true,
+                    None::<&str>,
+                )?;
                 let first_separator = PredefinedMenuItem::separator(app)?;
                 let services = PredefinedMenuItem::services(app, None)?;
                 let second_separator = PredefinedMenuItem::separator(app)?;
@@ -116,6 +130,7 @@ fn main() {
                     true,
                     &[
                         &about,
+                        &check_updates,
                         &first_separator,
                         &services,
                         &second_separator,
@@ -153,6 +168,8 @@ fn main() {
                 }
             }
             "quit_confirmed" => commands::request_quit(app.clone()),
+            #[cfg(target_os = "macos")]
+            "check_updates" => updater::check_for_updates(app.clone()),
             _ => {}
         })
         // Each window is its own environment. When one is destroyed we drop just

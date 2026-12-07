@@ -13,5 +13,8 @@ sqlparser = "0.62.0"
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
