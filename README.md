@@ -274,6 +274,35 @@ The script uses `sccache` automatically when available; set `NO_SCCACHE=1` to di
 
 The current bundle target is `.app` only. The script does not create a DMG or notarize the application. Ad-hoc and unsigned builds may trigger Gatekeeper warnings on other Macs.
 
+### Publish an update-capable release
+
+The first update-capable build must be installed manually. From then on, choose
+**Tablebase → Check for Updates…** to check the latest stable GitHub release.
+Tablebase asks before installing a newer version and restarting, which closes
+all open workspaces.
+
+Generate a Tauri updater key pair once with `cargo tauri signer generate -w <secure-path>`.
+Keep a backup of the private key and its password. The installed app trusts the
+public key embedded at build time, so use the same key pair for future releases.
+Set these values in GitHub Actions:
+
+- Repository variable `TAURI_SIGNING_PUBLIC_KEY` with the contents of the public
+  key file.
+- Repository secret `TAURI_SIGNING_PRIVATE_KEY` with the contents of the private
+  key file.
+- Repository secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if the private key
+  has a password.
+
+For Developer ID signing and notarization, configure Tauri’s
+[`APPLE_*` secrets for GitHub Actions](https://v2.tauri.app/distribute/sign/macos/).
+
+Set the same version in `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`,
+refresh `Cargo.lock`, and push the matching `vMAJOR.MINOR.PATCH` tag. The release
+workflow drafts a GitHub release with a universal macOS archive, its updater
+signature, and `latest.json`. Check the draft assets, then publish it as the
+latest stable release. The updater feed excludes drafts and prereleases.
+Local builds made with `build/build.sh` have no update feed configured.
+
 ## Current limitations
 
 - Input is limited to delimited text files handled by DuckDB `read_csv`; Parquet, JSON, and Excel are not supported.
