@@ -46,6 +46,7 @@ const ui = {
   optDelimiter: el("opt-delimiter"),
   optHeader: el("opt-header"),
   optAbbreviation: el("opt-abbreviation"),
+  workspace: el("workspace"),
   welcome: el("welcome"),
   welcomeOpen: el("welcome-open"),
   welcomeQuit: el("welcome-quit"),
@@ -142,6 +143,7 @@ function renderActiveTab({ focus = false } = {}) {
 function updateWelcome() {
   // Removing a source must not cover results already retained by a query tab.
   ui.welcome.hidden = hasFiles() || hasPersistedResults();
+  ui.workspace.inert = !ui.welcome.hidden;
 }
 
 function activateTab(id, focus = false) {
@@ -192,6 +194,13 @@ function renderFileCard(file) {
   const card = document.createElement("div");
   card.className = "file-chip";
 
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  icon.classList.add("ico", "file-chip-icon");
+  icon.setAttribute("aria-hidden", "true");
+  const glyph = document.createElementNS(icon.namespaceURI, "use");
+  glyph.setAttribute("href", "#i-table");
+  icon.append(glyph);
+
   const name = document.createElement("span");
   name.className = "file-chip-name";
   name.textContent = file.file_name;
@@ -206,7 +215,7 @@ function renderFileCard(file) {
   opts.dataset.path = file.source_path;
   const close = iconButton("i-close", `Close ${file.file_name}`, "close");
   close.dataset.path = file.source_path;
-  card.append(name, table, opts, close);
+  card.append(icon, name, table, opts, close);
   return card;
 }
 
