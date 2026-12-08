@@ -1,13 +1,14 @@
-//! Application state shared across Tauri command invocations.
+//! Application state shared across desktop command invocations.
 //!
-//! State is **per window**: every window (keyed by its Tauri label) owns an
+//! State is **per window**: every window (keyed by its native window label) owns an
 //! independent [`Environment`]. Windows never share mutable data, so opening,
 //! querying, or closing files in one window can never affect another.
 
 use crate::cache::CacheStore;
-use crate::environment::Environment;
+use crate::environment::{Environment, QueryPlan};
 use crate::error::{AppError, AppResult};
-use crate::query_session::QueryManager;
+use crate::guardrail::ValidatedQuery;
+use crate::query_session::{QueryManager, QuerySession};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -30,7 +31,7 @@ impl Default for AppConfig {
     }
 }
 
-/// Managed by Tauri; one instance for the whole app.
+/// One instance for the whole app.
 ///
 /// Each window's [`Environment`] sits behind its own short-lived metadata lock;
 /// query jobs capture immutable plans and release it before opening DuckDB.
@@ -61,32 +62,51 @@ impl AppState {
         }
     }
 
-    /// The environment for `label`, creating an empty one on first use.
     pub fn env(&self, label: &str) -> AppResult<Arc<Mutex<Environment>>> {
-        let mut map = self.envs.lock().map_err(|_| AppError::lock_poisoned())?;
-        if let Some(arc) = map.get(label) {
-            return Ok(arc.clone());
-        }
-        let arc = Arc::new(Mutex::new(Environment::new(self.cache.clone())));
-        map.insert(label.to_string(), arc.clone());
-        Ok(arc)
+        self.envs
+            .lock()
+            .map_err(|_| AppError::lock_poisoned())?
+            .get(label)
+            .cloned()
+            .ok_or_else(window_closed)
     }
 
-    /// Drop a window's environment (called when the window is destroyed). Its
-    /// connection and read-only attachments are released; other windows keep
-    /// their own, even if they had the same file open.
+    pub fn create_session(
+        &self,
+        label: &str,
+        plan: QueryPlan,
+        query: ValidatedQuery,
+    ) -> AppResult<Arc<QuerySession>> {
+        let envs = self.envs.lock().map_err(|_| AppError::lock_poisoned())?;
+        if !envs.contains_key(label) {
+            return Err(window_closed());
+        }
+        self.sessions.create(label, plan, query)
+    }
+
     pub fn remove_env(&self, label: &str) {
-        self.sessions.remove_window(label);
-        if let Ok(mut map) = self.envs.lock() {
-            map.remove(label);
+        if let Ok(mut envs) = self.envs.lock() {
+            envs.remove(label);
+            self.sessions.remove_window(label);
         }
     }
 
-    /// A fresh, unique window label (e.g. `win-1`, `win-2`, …).
-    pub fn next_window_label(&self) -> String {
-        format!(
+    pub fn new_window(&self) -> AppResult<String> {
+        let label = format!(
             "win-{}",
             self.next_window_id.fetch_add(1, Ordering::Relaxed)
-        )
+        );
+        self.envs
+            .lock()
+            .map_err(|_| AppError::lock_poisoned())?
+            .insert(
+                label.clone(),
+                Arc::new(Mutex::new(Environment::new(self.cache.clone()))),
+            );
+        Ok(label)
     }
+}
+
+fn window_closed() -> AppError {
+    AppError::QuerySession("This Tablebase window has closed.".into())
 }

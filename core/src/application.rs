@@ -1,4 +1,4 @@
-//! Application services: use-case orchestration independent of Tauri dialogs.
+//! Application services: use-case orchestration independent of macOS dialogs.
 
 use crate::error::{AppError, AppResult};
 use crate::guardrail;
@@ -59,7 +59,7 @@ pub fn start_query(
         let environment = environment.lock().map_err(|_| AppError::lock_poisoned())?;
         environment.query_plan()?
     };
-    let session = state.sessions.create(window, plan, query)?;
+    let session = state.create_session(window, plan, query)?;
     match session.page(0, page_size) {
         Ok(result) => Ok(QueryPage {
             query_id: session.id,
@@ -135,7 +135,10 @@ mod tests {
             cache_cap_bytes: u64::MAX,
         };
         let cache = CacheStore::at(root.join("cache"), config.cache_cap_bytes).unwrap();
-        (root, AppState::with_cache(cache, config), source)
+        let state = AppState::with_cache(cache, config);
+        state.new_window().unwrap();
+        state.new_window().unwrap();
+        (root, state, source)
     }
 
     #[test]
@@ -166,21 +169,21 @@ mod tests {
     #[test]
     fn query_session_pages_counts_and_exports_one_snapshot() {
         let (root, state, source) = setup("session");
-        add_paths(&state, "main", vec![source]).unwrap();
-        let first = start_query(&state, "main", "SELECT * FROM data ORDER BY id", 1).unwrap();
+        add_paths(&state, "win-1", vec![source]).unwrap();
+        let first = start_query(&state, "win-1", "SELECT * FROM data ORDER BY id", 1).unwrap();
         assert_eq!(first.result.returned, 1);
-        let second = fetch_page(&state, "main", first.query_id, 1, 1).unwrap();
+        let second = fetch_page(&state, "win-1", first.query_id, 1, 1).unwrap();
         assert_eq!(second.result.rows[0][1], serde_json::json!("bob"));
-        let count = count_query(&state, "main", first.query_id).unwrap();
+        let count = count_query(&state, "win-1", first.query_id).unwrap();
         assert_eq!(count.total_rows, 2);
         let destination = root.join("out.csv");
-        export_query(&state, "main", first.query_id, &destination).unwrap();
+        export_query(&state, "win-1", first.query_id, &destination).unwrap();
         assert!(
             std::fs::read_to_string(destination)
                 .unwrap()
                 .contains("alice")
         );
-        cancel_query(&state, "main", first.query_id);
+        cancel_query(&state, "win-1", first.query_id);
         drop(state);
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -188,11 +191,11 @@ mod tests {
     #[test]
     fn invalid_new_query_does_not_destroy_previous_session() {
         let (root, state, source) = setup("invalid");
-        add_paths(&state, "main", vec![source]).unwrap();
-        let valid = start_query(&state, "main", "SELECT * FROM data", 10).unwrap();
-        assert!(start_query(&state, "main", "DELETE FROM data", 10).is_err());
+        add_paths(&state, "win-1", vec![source]).unwrap();
+        let valid = start_query(&state, "win-1", "SELECT * FROM data", 10).unwrap();
+        assert!(start_query(&state, "win-1", "DELETE FROM data", 10).is_err());
         assert_eq!(
-            count_query(&state, "main", valid.query_id)
+            count_query(&state, "win-1", valid.query_id)
                 .unwrap()
                 .total_rows,
             2
@@ -204,10 +207,31 @@ mod tests {
     #[test]
     fn cancelled_session_rejects_new_work() {
         let (root, state, source) = setup("cancel");
-        add_paths(&state, "main", vec![source]).unwrap();
-        let query = start_query(&state, "main", "SELECT * FROM data", 10).unwrap();
-        cancel_query(&state, "main", query.query_id);
-        assert!(count_query(&state, "main", query.query_id).is_err());
+        add_paths(&state, "win-1", vec![source]).unwrap();
+        let query = start_query(&state, "win-1", "SELECT * FROM data", 10).unwrap();
+        cancel_query(&state, "win-1", query.query_id);
+        assert!(count_query(&state, "win-1", query.query_id).is_err());
+        drop(state);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn closing_a_window_prevents_late_work_from_recreating_it() {
+        let (root, state, source) = setup("closed_window");
+        add_paths(&state, "win-1", vec![source]).unwrap();
+        let query = start_query(&state, "win-1", "SELECT id FROM data", 10).unwrap();
+        let environment = state.env("win-1").unwrap();
+        let plan = environment.lock().unwrap().query_plan().unwrap();
+        state.remove_env("win-1");
+        assert!(environment_info(&state, "win-1").is_err());
+        assert!(count_query(&state, "win-1", query.query_id).is_err());
+        assert!(
+            state
+                .create_session("win-1", plan, guardrail::validate("SELECT 1").unwrap())
+                .is_err()
+        );
+        assert!(environment_info(&state, "win-2").is_ok());
+        drop(environment);
         drop(state);
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -215,25 +239,25 @@ mod tests {
     #[test]
     fn query_sessions_persist_until_explicitly_cancelled() {
         let (root, state, source) = setup("persistent_sessions");
-        add_paths(&state, "main", vec![source]).unwrap();
-        let first = start_query(&state, "main", "SELECT * FROM data", 10).unwrap();
+        add_paths(&state, "win-1", vec![source]).unwrap();
+        let first = start_query(&state, "win-1", "SELECT * FROM data", 10).unwrap();
         for id in 0..12 {
             start_query(
                 &state,
-                "main",
+                "win-1",
                 &format!("SELECT * FROM data WHERE id >= {id}"),
                 10,
             )
             .unwrap();
         }
         assert_eq!(
-            count_query(&state, "main", first.query_id)
+            count_query(&state, "win-1", first.query_id)
                 .unwrap()
                 .total_rows,
             2
         );
-        cancel_query(&state, "main", first.query_id);
-        assert!(count_query(&state, "main", first.query_id).is_err());
+        cancel_query(&state, "win-1", first.query_id);
+        assert!(count_query(&state, "win-1", first.query_id).is_err());
         drop(state);
         std::fs::remove_dir_all(root).unwrap();
     }

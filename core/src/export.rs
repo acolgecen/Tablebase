@@ -5,10 +5,10 @@
 //! the whole result in memory. `COPY ... TO` only reads from the database and
 //! writes an external file, so it is permitted on the read-only connection.
 
+use crate::database::Connection;
 use crate::error::{AppError, AppResult};
 use crate::guardrail::ValidatedQuery;
 use crate::model::ExportInfo;
-use duckdb::Connection;
 use std::path::Path;
 
 /// Export `user_sql`'s results to `dest` as CSV.

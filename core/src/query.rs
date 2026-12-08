@@ -6,33 +6,27 @@
 //! canonically-formatted strings and never has to guess types or worry about
 //! JSON number precision.
 
+use crate::database::Connection;
 use crate::error::AppResult;
 use crate::guardrail::ValidatedQuery;
 use crate::model::{ColumnInfo, PageResult};
-use duckdb::{AccessMode, Config, Connection};
 use std::path::Path;
 
 /// Open a read-only connection to an ingested cache database.
 pub fn open_readonly(db_path: &Path) -> AppResult<Connection> {
-    let config = Config::default().access_mode(AccessMode::ReadOnly)?;
-    let conn = Connection::open_with_flags(db_path, config)?;
-    Ok(conn)
+    Connection::open_readonly(db_path)
 }
 
 /// Column names + types of an arbitrary query, without fetching its rows.
 pub fn describe(conn: &Connection, query: &ValidatedQuery) -> AppResult<Vec<ColumnInfo>> {
     let user_sql = query.as_str();
-    let mut stmt = conn.prepare(&format!("DESCRIBE {user_sql}"))?;
-    let rows = stmt.query_map([], |row| {
-        Ok(ColumnInfo {
-            name: row.get::<_, String>(0)?,      // column_name
-            data_type: row.get::<_, String>(1)?, // column_type
-        })
-    })?;
-
+    let mut rows = conn.query(&format!("DESCRIBE {user_sql}"))?;
     let mut columns = Vec::new();
-    for row in rows {
-        columns.push(row?);
+    while let Some(row) = rows.next()? {
+        columns.push(ColumnInfo {
+            name: row.text(0)?,
+            data_type: row.text(1)?,
+        });
     }
     Ok(columns)
 }
@@ -75,15 +69,14 @@ pub fn run_page(
         "SELECT {select_list} FROM ({user_sql}) AS _tb_src LIMIT {page_size} OFFSET {offset}"
     );
 
-    let mut stmt = conn.prepare(&paged)?;
     let ncols = columns.len();
-    let mut result_rows = stmt.query([])?;
+    let mut result_rows = conn.query(&paged)?;
 
     let mut rows: Vec<Vec<serde_json::Value>> = Vec::new();
     while let Some(row) = result_rows.next()? {
         let mut record = Vec::with_capacity(ncols);
         for i in 0..ncols {
-            let value: Option<String> = row.get(i)?;
+            let value = row.optional_text(i)?;
             record.push(match value {
                 Some(text) => serde_json::Value::String(text),
                 None => serde_json::Value::Null,
@@ -109,7 +102,7 @@ pub fn run_page(
 pub fn count_rows(conn: &Connection, query: &ValidatedQuery) -> AppResult<u64> {
     let user_sql = query.as_str();
     let sql = format!("SELECT count(*) FROM ({user_sql}) AS _tb_src");
-    let count: i64 = conn.query_row(&sql, [], |r| r.get(0))?;
+    let count = conn.first(&sql, |row| row.int64(0))?;
     Ok(count.max(0) as u64)
 }
 

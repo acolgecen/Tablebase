@@ -14,21 +14,11 @@
         <symbol id="i-open" viewBox="0 0 24 24">
           <path d="M3 7a2 2 0 0 1 2-2h3.5l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
         </symbol>
-        <symbol id="i-run" viewBox="0 0 24 24">
-          <path d="M8 5.2v13.6L19 12z" fill="currentColor" stroke="none" />
-        </symbol>
-        <symbol id="i-preview" viewBox="0 0 24 24">
-          <rect x="3" y="5" width="18" height="14" rx="1.5" />
-          <path d="M3 10h18M9 5v14" />
-        </symbol>
         <symbol id="i-prev" viewBox="0 0 24 24">
           <path d="M15 5l-7 7 7 7" />
         </symbol>
         <symbol id="i-next" viewBox="0 0 24 24">
           <path d="M9 5l7 7-7 7" />
-        </symbol>
-        <symbol id="i-export" viewBox="0 0 24 24">
-          <path d="M12 3v10M8 9l4 4 4-4M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" />
         </symbol>
 
         <symbol id="i-options" viewBox="0 0 24 24">
@@ -65,8 +55,8 @@
     <div id="welcome" class="welcome">
       <div class="welcome-card">
         <img class="welcome-logo" src="logo.png" alt="" />
-        <h1 class="welcome-title">Welcome to Tablebase</h1>
-        <p class="welcome-description">Open a CSV or TSV file to explore it with SQL.</p>
+        <h1 class="welcome-title">Tablebase</h1>
+        <p class="welcome-description">Open or drop a CSV or TSV file to query it with SQL.</p>
         <div class="welcome-actions">
           <button id="welcome-open" class="btn btn-primary">
             <svg class="ico" aria-hidden="true"><use href="#i-open" /></svg>
@@ -83,14 +73,14 @@
     </div>
 
     <div id="workspace" class="workspace" inert>
-      <aside class="file-sidebar" aria-label="Open files">
+      <aside id="file-sidebar" class="file-sidebar" aria-label="Open files">
         <div class="sidebar-heading">
           <h2 class="sidebar-title">Files</h2>
           <span id="file-count" class="file-count">0</span>
+          <button id="open-btn" class="btn icon-btn sidebar-open" title="Add files…" aria-label="Add files">
+            <svg class="ico" aria-hidden="true"><use href="#i-plus" /></svg>
+          </button>
         </div>
-        <button id="open-btn" class="btn sidebar-open" title="Add one or more CSV/TSV files to this window">
-          <svg class="ico"><use href="#i-open" /></svg>Add files…
-        </button>
         <div id="files" class="files"></div>
         <div class="theme-picker sidebar-theme" role="group" aria-label="Appearance">
           <button type="button" class="theme-button" data-theme-option="light" title="Light" aria-label="Light" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-sun" /></svg></button>
@@ -99,24 +89,9 @@
         </div>
       </aside>
 
-      <header class="toolbar">
-        <div class="query-navigation">
-          <div id="query-tabs" class="query-tabs" role="tablist" aria-label="Queries"></div>
-          <button id="new-tab-btn" class="btn icon-btn new-tab-btn" title="New query tab (⌘T)" aria-label="New query tab">
-            <svg class="ico"><use href="#i-plus" /></svg>
-          </button>
-        </div>
-
-        <button id="reset-btn" class="btn" title="Preview table (reset query)">
-          <svg class="ico"><use href="#i-preview" /></svg>Reset
-        </button>
-        <button id="run-btn" class="btn btn-primary" title="Run query">
-          <svg class="ico"><use href="#i-run" /></svg><span>Run</span><kbd><span>⌘</span><span>↵</span></kbd>
-        </button>
-      </header>
-
       <div class="workbench">
-        <section class="editor-pane" aria-label="SQL editor">
+        <section class="editor-pane" aria-labelledby="editor-heading">
+          <h2 class="editor-heading" id="editor-heading">SQL Editor</h2>
           <div class="editor" id="editor">
             <pre
               id="sql"
@@ -131,6 +106,10 @@
 
         <div class="splitter" id="splitter" title="Drag to resize the editor"></div>
 
+        <main id="grid" class="grid">
+          <div class="empty-state muted">Open a CSV or TSV file to get started.</div>
+        </main>
+
         <section class="results-bar">
           <div id="page-info" class="muted">—</div>
           <div class="spacer"></div>
@@ -143,16 +122,7 @@
               <svg class="ico"><use href="#i-next" /></svg>
             </button>
           </div>
-          <div class="export">
-            <button id="export-btn" class="btn" title="Save results as CSV" disabled>
-              <svg class="ico"><use href="#i-export" /></svg>Save CSV
-            </button>
-          </div>
         </section>
-
-        <main id="grid" class="grid">
-          <div class="empty-state muted">Open a CSV or TSV file to get started.</div>
-        </main>
       </div>
     </div>
 

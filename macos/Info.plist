@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleDisplayName</key><string>Tablebase</string>
+  <key>CFBundleName</key><string>Tablebase</string>
+  <key>CFBundleExecutable</key><string>tablebase</string>
+  <key>CFBundleIdentifier</key><string>com.tablebase.desktop</string>
+  <key>CFBundleIconFile</key><string>icon.icns</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>LSMinimumSystemVersion</key><string>10.13</string>
+  <key>LSMinimumSystemVersionByArchitecture</key>
+  <dict><key>arm64</key><string>11.0</string><key>x86_64</key><string>10.13</string></dict>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>CSV document</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Default</string>
+      <key>LSItemContentTypes</key><array><string>public.comma-separated-values-text</string></array>
+      <key>CFBundleTypeExtensions</key><array><string>csv</string></array>
+    </dict>
+  </array>
+</dict>
+</plist>

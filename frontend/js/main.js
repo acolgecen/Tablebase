@@ -29,16 +29,12 @@ const el = (id) => document.getElementById(id);
 const ui = {
   open: el("open-btn"),
   files: el("files"),
+  sidebar: el("file-sidebar"),
   fileCount: el("file-count"),
-  tabs: el("query-tabs"),
-  newTab: el("new-tab-btn"),
-  run: el("run-btn"),
-  reset: el("reset-btn"),
   pageInfo: el("page-info"),
   prev: el("prev-btn"),
   next: el("next-btn"),
   pageLabel: el("page-label"),
-  export: el("export-btn"),
   grid: el("grid"),
   status: el("status"),
   dialog: el("reimport-dialog"),
@@ -65,6 +61,37 @@ const editor = createEditor(el("editor"), {
 initSplitter(el("splitter"));
 
 let reimportPath = null;
+let lastToolbarState = "";
+const desktopToolbar = window.tablebaseInvoke;
+
+function syncToolbar() {
+  if (!desktopToolbar) return;
+  const tab = activeTab();
+  const toolbar = {
+    visible: hasFiles() || hasPersistedResults(),
+    canRun: hasFiles(),
+    canSave: !!tab?.lastResult && tab.queryId !== null,
+    tabs: state.tabs.map((query) => ({
+      id: query.id,
+      title: query.title,
+      active: query.id === state.activeTabId,
+      busy: query.busy,
+      hasResults: !!query.lastResult,
+    })),
+  };
+  const snapshot = JSON.stringify(toolbar);
+  if (snapshot === lastToolbarState) return;
+  lastToolbarState = snapshot;
+  desktopToolbar("set_workspace_toolbar", toolbar).catch((error) => {
+    if (lastToolbarState === snapshot) lastToolbarState = "";
+    console.warn("Could not update the query toolbar", error);
+  });
+}
+
+function setSidebarVisible(visible) {
+  ui.sidebar.hidden = !visible;
+  ui.workspace.classList.toggle("sidebar-collapsed", !visible);
+}
 
 function errorMessage(err) {
   return err && err.message ? `${err.kind}: ${err.message}` : String(err);
@@ -75,7 +102,7 @@ function setTabStatus(tab, text, kind = "") {
   tab.statusKind = kind;
   tab.busy = kind === "busy";
   if (tab === activeTab()) renderStatus(tab);
-  renderTabs();
+  syncToolbar();
 }
 
 function renderStatus(tab) {
@@ -87,45 +114,13 @@ function showError(tab, err) {
   setTabStatus(tab, errorMessage(err), "error");
 }
 
-function renderTabs() {
-  ui.tabs.replaceChildren();
-  for (const tab of state.tabs) {
-    const item = document.createElement("div");
-    item.className = "query-tab";
-    if (tab.id === state.activeTabId) item.classList.add("active");
-    if (tab.lastResult) item.classList.add("has-results");
-    if (tab.busy) item.classList.add("busy");
-    item.dataset.tabId = tab.id;
-    item.setAttribute("role", "tab");
-    item.setAttribute("aria-selected", String(tab.id === state.activeTabId));
-    item.tabIndex = tab.id === state.activeTabId ? 0 : -1;
-
-    const stateDot = document.createElement("span");
-    stateDot.className = "query-tab-state";
-    const label = document.createElement("span");
-    label.className = "query-tab-label";
-    label.textContent = tab.title;
-    const close = document.createElement("button");
-    close.className = "query-tab-close";
-    close.dataset.closeTab = tab.id;
-    close.title = `Close ${tab.title}`;
-    close.setAttribute("aria-label", `Close ${tab.title}`);
-    close.innerHTML = '<svg class="ico"><use href="#i-close" /></svg>';
-    item.append(stateDot, label, close);
-    ui.tabs.appendChild(item);
-  }
-}
-
 function renderActiveTab({ focus = false } = {}) {
   const tab = activeTab();
   if (!tab) return;
   editor.setValue(tab.draftSql);
-  ui.run.disabled = !hasFiles();
-  ui.reset.disabled = !hasFiles();
 
   if (tab.lastResult) {
     renderGrid(ui.grid, tab.lastResult, tab.page * state.pageSize);
-    ui.export.disabled = tab.queryId === null;
   } else {
     renderEmpty(
       ui.grid,
@@ -133,7 +128,6 @@ function renderActiveTab({ focus = false } = {}) {
         ? "Write a query and press ⌘↵ to run it."
         : "Open a CSV or TSV file to get started.",
     );
-    ui.export.disabled = true;
   }
   updatePager(tab);
   renderStatus(tab);
@@ -144,13 +138,14 @@ function updateWelcome() {
   // Removing a source must not cover results already retained by a query tab.
   ui.welcome.hidden = hasFiles() || hasPersistedResults();
   ui.workspace.inert = !ui.welcome.hidden;
+  syncToolbar();
 }
 
 function activateTab(id, focus = false) {
   const current = activeTab();
   if (current) current.draftSql = editor.getValue();
   if (!selectQueryTab(id)) return;
-  renderTabs();
+  syncToolbar();
   renderActiveTab({ focus });
 }
 
@@ -158,8 +153,7 @@ function addQueryTab({ sql = "", focus = true } = {}) {
   const current = activeTab();
   if (current) current.draftSql = editor.getValue();
   const tab = createQueryTab(sql);
-  renderTabs();
-  ui.newTab.scrollIntoView({ block: "nearest", inline: "end" });
+  syncToolbar();
   renderActiveTab({ focus });
   return tab;
 }
@@ -168,11 +162,14 @@ function removeQueryTab(id) {
   const wasActive = state.activeTabId === id;
   const tab = queryTab(id);
   if (!tab) return;
+  if (state.tabs.length === 1) {
+    api.closeWindow().catch((err) => showError(tab, err));
+    return;
+  }
   tab.activeQueryRequest += 1;
   if (tab.queryId !== null) api.cancelQuery(tab.queryId).catch(() => {});
   closeQueryTab(id);
-  if (state.tabs.length === 0) createQueryTab();
-  renderTabs();
+  syncToolbar();
   if (wasActive) renderActiveTab({ focus: true });
   updateWelcome();
 }
@@ -183,8 +180,6 @@ function renderEnv(info) {
   ui.files.replaceChildren();
   for (const file of info.files) ui.files.appendChild(renderFileCard(file));
   ui.fileCount.textContent = String(info.files.length);
-  ui.run.disabled = !hasFiles();
-  ui.reset.disabled = !hasFiles();
   updateWelcome();
   if (!activeTab()?.lastResult) renderActiveTab();
   return true;
@@ -427,20 +422,33 @@ const fileImports = createFileImports({
 ui.open.addEventListener("click", () => fileImports.pick());
 ui.welcomeOpen.addEventListener("click", () => fileImports.pick());
 window.addEventListener("tablebase:open-files", () => fileImports.drain());
-ui.welcomeQuit.addEventListener("click", () => api.quit());
-ui.newTab.addEventListener("click", () => addQueryTab());
-ui.run.addEventListener("click", () => {
-  const tab = activeTab();
-  if (tab) runQuery(tab, editor.getValue(), 0, false);
+window.addEventListener("tablebase:sidebar", (event) => setSidebarVisible(event.detail));
+window.addEventListener("tablebase:query-toolbar", ({ detail: [action, id] }) => {
+  if (action === "add") addQueryTab();
+  if (action === "select" && queryTab(id)) activateTab(id);
+  if (action === "close") removeQueryTab(id);
 });
-ui.reset.addEventListener("click", () => {
+ui.welcomeQuit.addEventListener("click", () => api.quit());
+window.addEventListener("tablebase:toolbar-command", ({ detail: command }) => {
+  if (command === "open") {
+    fileImports.pick();
+    return;
+  }
+  if (command === "save") {
+    exportResults();
+    return;
+  }
   const tab = activeTab();
   if (!tab) return;
-  const sql = previewSql();
-  tab.autoSql = sql;
-  tab.draftSql = sql;
-  editor.setValue(sql);
-  runQuery(tab, sql, 0, false);
+  if (command === "reset") {
+    const sql = previewSql();
+    tab.autoSql = sql;
+    tab.draftSql = sql;
+    editor.setValue(sql);
+    runQuery(tab, sql, 0, false);
+  } else if (command === "run") {
+    runQuery(tab, editor.getValue(), 0, false);
+  }
 });
 ui.prev.addEventListener("click", () => {
   const tab = activeTab();
@@ -450,36 +458,6 @@ ui.next.addEventListener("click", () => {
   const tab = activeTab();
   if (tab) runQuery(tab, tab.sql, tab.page + 1, true);
 });
-ui.export.addEventListener("click", exportResults);
-
-ui.tabs.addEventListener("click", (event) => {
-  const close = event.target.closest("[data-close-tab]");
-  if (close) {
-    event.stopPropagation();
-    removeQueryTab(close.dataset.closeTab);
-    return;
-  }
-  const item = event.target.closest("[data-tab-id]");
-  if (item) activateTab(item.dataset.tabId);
-});
-
-ui.tabs.addEventListener("keydown", (event) => {
-  const item = event.target.closest("[data-tab-id]");
-  if (!item || event.target.closest("[data-close-tab]")) return;
-  const index = state.tabs.findIndex((tab) => tab.id === item.dataset.tabId);
-  let nextIndex = null;
-  if (event.key === "ArrowRight") nextIndex = (index + 1) % state.tabs.length;
-  else if (event.key === "ArrowLeft") nextIndex = (index - 1 + state.tabs.length) % state.tabs.length;
-  else if (event.key === "Home") nextIndex = 0;
-  else if (event.key === "End") nextIndex = state.tabs.length - 1;
-  else if (event.key === "Enter" || event.key === " ") nextIndex = index;
-  if (nextIndex === null) return;
-  event.preventDefault();
-  const id = state.tabs[nextIndex].id;
-  activateTab(id);
-  ui.tabs.querySelector(`[data-tab-id="${id}"]`)?.focus();
-});
-
 ui.files.addEventListener("click", (event) => {
   const button = event.target.closest(".file-chip-btn");
   if (!button) return;
@@ -495,12 +473,7 @@ ui.dialog.addEventListener("close", () => {
   else reimportPath = null;
 });
 
-window.addEventListener("keydown", (event) => {
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "t") {
-    event.preventDefault();
-    addQueryTab();
-  }
-});
+window.addEventListener("tablebase:new-query-tab", () => addQueryTab());
 
 // The native File menu owns Cmd/Ctrl+W and targets the focused window. Keeping
 // tab cleanup here ensures the keyboard shortcut and close button share the
@@ -509,7 +482,8 @@ window.addEventListener("tablebase:close-query-tab", () => {
   if (state.activeTabId) removeQueryTab(state.activeTabId);
 });
 
-renderTabs();
+setSidebarVisible(window.tablebaseSidebarVisible !== false);
+syncToolbar();
 renderActiveTab();
 syncEnv();
 fileImports.drain();

@@ -63,12 +63,6 @@ impl std::fmt::Display for AppError {
 
 impl std::error::Error for AppError {}
 
-impl From<duckdb::Error> for AppError {
-    fn from(e: duckdb::Error) -> Self {
-        AppError::Database(e.to_string())
-    }
-}
-
 impl From<std::io::Error> for AppError {
     fn from(e: std::io::Error) -> Self {
         AppError::Io(e.to_string())

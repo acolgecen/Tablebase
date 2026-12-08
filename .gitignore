@@ -1,9 +1,6 @@
 # Rust / Cargo
-/src-tauri/target/
+/core/target/
 **/*.rs.bk
-
-# Tauri generated
-/src-tauri/gen/
 
 # Build output
 /dist/

@@ -9,9 +9,10 @@ sandbox for the SQL author: DuckDB table functions available in a query may read
 other files that the current macOS user can access. Changing that policy would
 remove existing DuckDB functionality, so external reads remain enabled.
 
-The webview uses a restrictive content security policy, exposes no global Tauri
-API bundle, and has only the core capability needed to invoke Tablebase's own
-commands. Native file dialogs and filesystem operations remain in Rust.
+The macOS webview loads bundled resources under a restrictive content security
+policy. The native bridge accepts messages from Tablebase's main frame and
+handles an explicit set of commands. AppKit presents the file dialogs, and the
+Rust backend handles queries and exports.
 
 Please report security issues privately to the repository owner rather than in a
 public issue.

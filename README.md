@@ -23,7 +23,7 @@ Each window is an independent workspace. Files are shared by the query tabs in t
 
 ### Workspaces and windows
 
-A Tablebase window is one workspace. Its left sidebar contains the open files, and its top tab strip contains the queries that use those files.
+A Tablebase window is one workspace. The file sidebar contains the open files. The window toolbar holds the query tabs. Use the sidebar button or press `⌥⌘S` to show or hide the files.
 
 Create another independent workspace with **File → New Window** or `⌘N`. Opening or closing files in one window never changes another window.
 
@@ -33,7 +33,7 @@ Choose **Light** (sun), **System** (device), or **Dark** (starry moon) using the
 
 ### Open and name files
 
-Select **Add files…** in the left sidebar to open the native multi-file picker. Tablebase accepts `.csv`, `.tsv`, and `.txt` files.
+Select **Open Files** in the toolbar or the plus button in the file sidebar to open the macOS picker. Tablebase accepts `.csv`, `.tsv`, and `.txt` files.
 
 Drag files onto any Tablebase window to add them to that window's workspace. Dropping files preserves its existing files and query tabs.
 
@@ -79,7 +79,7 @@ Use the **+** button or `⌘T` to create a query tab. Every tab keeps independen
 
 Tabs can run queries concurrently. A slow query in one tab does not replace or invalidate the result shown in another.
 
-Close the active tab with its close button, **File → Close Query Tab**, or `⌘W`. Closing a tab cancels pending work and releases only that tab's backend session. Other tabs are unaffected. Closing the final tab creates a new empty query tab so the window remains usable.
+Close the active tab with its close button, **File → Close Query Tab**, or `⌘W`. Closing a tab cancels pending work and releases only that tab's backend session. Other tabs are unaffected. Closing the final tab closes its window.
 
 ### Run and paginate queries
 
@@ -91,7 +91,7 @@ All non-null cell values are serialized as text by DuckDB. This preserves values
 
 ### Export results
 
-**Save CSV** exports the complete query result, not only the visible page. Export uses DuckDB `COPY` with a header row. TSV, Parquet, and other export formats are not currently supported.
+**Save CSV** in the toolbar exports the complete query result, not only the visible page. Export uses DuckDB `COPY` with a header row. TSV, Parquet, and other export formats are not currently supported.
 
 ### Keyboard shortcuts
 
@@ -101,10 +101,10 @@ All non-null cell values are serialized as text by DuckDB. This preserves values
 | `⌘T` | Create a query tab |
 | `⌘W` | Close the active query tab |
 | `⌘N` | Create a new independent window |
+| `⌥⌘S` | Show or hide the file sidebar |
 | `⌘Q` | Ask for confirmation, then quit Tablebase and close all windows |
 | `Tab` | Insert two spaces in the SQL editor |
 
-`Ctrl+Enter`, `Ctrl+T`, `Ctrl+W`, `Ctrl+N`, and `Ctrl+Q` are the corresponding cross-platform accelerators used by the implementation.
 
 ## Read-only safety model
 
@@ -164,12 +164,15 @@ Tablebase application
             └─ independent query session and retained result
 ```
 
-### Backend (`src-tauri/src/`)
+### macOS shell (`macos/`)
+
+AppKit handles windows, menus, file dialogs, and Finder events. Each workspace hosts the shared frontend in a WebKit view and calls the Rust backend through a native command bridge.
+
+### Backend (`core/src/`)
 
 | File | Responsibility |
 | --- | --- |
-| `main.rs` | Tauri setup, native menus, Finder file-open and window drop events, and window cleanup |
-| `commands.rs` | Tauri adapters, native file dialogs, confirmed quit flow, and runtime window creation |
+| `desktop.rs` | Native command dispatch and release signature verification |
 | `file_open.rs` | Per-window native file delivery queues that survive frontend startup |
 | `application.rs` | UI-independent import, workspace, query, pagination, cancellation, and export use cases |
 | `model.rs` | Serializable data transferred between Rust and the frontend |
@@ -187,9 +190,9 @@ Tablebase application
 
 | File | Responsibility |
 | --- | --- |
-| `index.html` | Welcome screen, query tabs, file sidebar, SQL editor, result controls, and import dialog |
+| `index.html` | Welcome screen, file sidebar, SQL editor, result controls, and import dialog |
 | `styles.css` | Two-column workspace, tab strip, result grid, and visual styling |
-| `js/api.js` | Contract-checked wrappers around Tauri commands |
+| `js/api.js` | Contract-checked wrappers around native commands |
 | `js/file_imports.js` | Serialized picker and native file imports, including startup deliveries |
 | `js/theme.js` | Saved appearance preference, system theme changes, and window synchronization |
 | `js/contracts.js` | Runtime verification of Rust response shapes |
@@ -222,13 +225,13 @@ The cache is capped at 8 GiB by default. When it exceeds that limit, Tablebase r
 - Xcode Command Line Tools.
 - Node.js only when running the frontend unit tests.
 
-Node.js is not required to build or run the application; Tauri serves the static frontend files directly.
+Node.js is only needed for frontend tests. The macOS app includes the static frontend as a bundle resource.
 
 ### Run the app
 
 ```bash
-cd src-tauri
-cargo run
+build/build.sh
+open dist/Tablebase.app
 ```
 
 The first build is slow because the bundled DuckDB C++ library and Rust dependency tree must be compiled. Later builds reuse Cargo's build cache.
@@ -236,11 +239,8 @@ The first build is slow because the bundled DuckDB C++ library and Rust dependen
 ### Run the tests
 
 ```bash
-cd src-tauri
-cargo test
-
-cd ../frontend
-npm test
+cargo test --manifest-path core/Cargo.toml --release --locked
+node --test frontend/tests/*.test.mjs
 ```
 
 The Rust suite covers SQL guardrails, concurrent and option-aware caching, transactional workspace changes, multi-file joins, query-session lifetime, pagination, cancellation boundaries, CSV export, and per-window file delivery. The frontend suite covers command contracts, monotonic workspace updates, independent tab state, request generations, tab-close isolation, and serialized file imports. Tests use temporary cache directories and never touch the production application cache.
@@ -249,18 +249,13 @@ The Rust suite covers SQL guardrails, concurrent and option-aware caching, trans
 
 `build/build.sh` builds a macOS `.app`, optionally regenerates its icon, signs it, verifies the signature, and copies it to `dist/`.
 
-Install the Tauri CLI first:
-
-```bash
-cargo install tauri-cli --locked
-```
-
 Common commands from the repository root:
 
 ```bash
 build/build.sh                         # build with ad-hoc signing
 build/build.sh --no-sign               # unsigned local build
-build/build.sh --icon path/to/icon.png # regenerate src-tauri/icons/ first
+build/build.sh --icon path/to/icon.png # regenerate the app icon first
+build/build.sh --universal              # uses both Rust macOS targets
 build/build.sh --skip-build            # repackage/sign an existing bundle
 ```
 
@@ -270,20 +265,19 @@ For Developer ID signing:
 SIGNING_IDENTITY="Developer ID Application: Your Name (TEAMID)" build/build.sh
 ```
 
+A universal build also needs an Xcode toolchain with Intel Swift compatibility libraries. The release workflow uses Xcode 16.4.
+
 The script uses `sccache` automatically when available; set `NO_SCCACHE=1` to disable it. Run `build/build.sh --help` for all supported flags and environment variables.
 
 The current bundle target is `.app` only. The script does not create a DMG or notarize the application. Ad-hoc and unsigned builds may trigger Gatekeeper warnings on other Macs.
 
 ### Publish an update-capable release
 
-The first update-capable build must be installed manually. From then on, choose
-**Tablebase → Check for Updates…** to check the latest stable GitHub release.
+In an update-capable build, choose **Tablebase → Check for Updates…** to check the latest stable GitHub release.
 Tablebase asks before installing a newer version and restarting, which closes
 all open workspaces.
 
-Generate a Tauri updater key pair once with `cargo tauri signer generate -w <secure-path>`.
-Keep a backup of the private key and its password. The installed app trusts the
-public key embedded at build time, so use the same key pair for future releases.
+Use the existing Tauri updater key pair for releases so previously installed builds can verify the native app. The release workflow uses the Tauri CLI as the archive signer. Keep a backup of the private key and its password.
 Set these values in GitHub Actions:
 
 - Repository variable `TAURI_SIGNING_PUBLIC_KEY` with the contents of the public
@@ -293,15 +287,13 @@ Set these values in GitHub Actions:
 - Repository secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if the private key
   has a password.
 
-For Developer ID signing and notarization, configure Tauri’s
-[`APPLE_*` secrets for GitHub Actions](https://v2.tauri.app/distribute/sign/macos/).
+For Developer ID signing, set `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, and `APPLE_SIGNING_IDENTITY` in GitHub Actions. For notarization, also set `APPLE_ID`, `APPLE_PASSWORD`, and `APPLE_TEAM_ID`.
 
-Set the same version in `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`,
-refresh `Cargo.lock`, and push the matching `vMAJOR.MINOR.PATCH` tag. The release
+Set the version in `core/Cargo.toml`, refresh `core/Cargo.lock`, and push the matching `vMAJOR.MINOR.PATCH` tag. The release
 workflow drafts a GitHub release with a universal macOS archive, its updater
 signature, and `latest.json`. Check the draft assets, then publish it as the
 latest stable release. The updater feed excludes drafts and prereleases.
-Local builds made with `build/build.sh` have no update feed configured.
+Local builds can enable this flow with `TABLEBASE_UPDATE_FEED` and `TABLEBASE_UPDATE_KEY`.
 
 ## Current limitations
 

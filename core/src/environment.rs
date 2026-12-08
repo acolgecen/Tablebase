@@ -6,10 +6,10 @@
 //! replace with validated, non-reserved identifiers.
 
 use crate::cache::{CacheLease, CacheStore};
+use crate::database::Connection;
 use crate::error::{AppError, AppResult};
 use crate::ingest;
 use crate::model::{ColumnInfo, EnvironmentInfo, FileInfo, ImportOptions};
-use duckdb::Connection;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone)]
@@ -243,13 +243,13 @@ fn validate_abbreviation(value: &str) -> AppResult<String> {
     }
 
     let connection = Connection::open_in_memory()?;
-    let reserved: bool = connection.query_row(
+    let reserved = connection.first_with_text(
         "SELECT EXISTS (
             SELECT 1 FROM duckdb_keywords()
             WHERE lower(keyword_name) = lower(?) AND keyword_category = 'reserved'
         )",
-        [abbreviation],
-        |row| row.get(0),
+        abbreviation,
+        |row| row.boolean(0),
     )?;
     if reserved {
         return Err(AppError::InvalidAbbreviation(format!(
@@ -311,12 +311,10 @@ mod tests {
             vec!["data", "data1"]
         );
         let connection = environment.query_plan().unwrap().open_connection().unwrap();
-        let count: i64 = connection
-            .query_row(
-                "SELECT count(*) FROM data JOIN data1 USING (id)",
-                [],
-                |row| row.get(0),
-            )
+        let count = connection
+            .first("SELECT count(*) FROM data JOIN data1 USING (id)", |row| {
+                row.int64(0)
+            })
             .unwrap();
         assert_eq!(count, 2);
         drop(connection);
@@ -407,8 +405,8 @@ mod tests {
             .unwrap();
         assert_eq!(environment.info().files[0].table, "emp");
         let connection = environment.query_plan().unwrap().open_connection().unwrap();
-        let name: String = connection
-            .query_row("SELECT name FROM emp", [], |row| row.get(0))
+        let name = connection
+            .first("SELECT name FROM emp", |row| row.text(0))
             .unwrap();
         assert_eq!(name, "alice");
         drop(connection);

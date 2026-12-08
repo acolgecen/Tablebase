@@ -1,11 +1,11 @@
 //! Immutable query sessions and cancellable execution jobs.
 
+use crate::database::{Connection, InterruptHandle};
 use crate::environment::QueryPlan;
 use crate::error::{AppError, AppResult};
 use crate::guardrail::ValidatedQuery;
 use crate::model::{ExportInfo, PageResult};
 use crate::{export, query};
-use duckdb::InterruptHandle;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -123,7 +123,7 @@ impl QuerySession {
         }
     }
 
-    fn connection(&self) -> AppResult<duckdb::Connection> {
+    fn connection(&self) -> AppResult<Connection> {
         if self.cancelled.load(Ordering::Acquire) {
             return Err(AppError::QuerySession("The query was cancelled.".into()));
         }

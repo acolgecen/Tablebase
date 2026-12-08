@@ -263,11 +263,9 @@ fn cache_key(path: &Path, options: &ImportOptions) -> AppResult<String> {
 fn inspect(database: &Path) -> AppResult<(Vec<ColumnInfo>, u64)> {
     let connection = query::open_readonly(database)?;
     let columns = ingest::columns_of(&connection, ingest::TABLE)?;
-    let count: i64 = connection.query_row(
-        &format!("SELECT count(*) FROM {}", ingest::TABLE),
-        [],
-        |row| row.get(0),
-    )?;
+    let count = connection.first(&format!("SELECT count(*) FROM {}", ingest::TABLE), |row| {
+        row.int64(0)
+    })?;
     Ok((columns, count.max(0) as u64))
 }
 

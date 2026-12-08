@@ -5,9 +5,9 @@
 //! fit in memory, so multi-GB inputs work. This is the only module that opens
 //! a *read-write* DuckDB connection; everything downstream is read-only.
 
+use crate::database::Connection;
 use crate::error::AppResult;
 use crate::model::{ColumnInfo, ImportOptions};
-use duckdb::Connection;
 use std::path::Path;
 
 /// The table every file is loaded into.
@@ -44,8 +44,7 @@ pub fn ingest(source: &Path, db_path: &Path, options: &ImportOptions) -> AppResu
     conn.execute_batch(&create)?;
 
     let columns = columns_of(&conn, TABLE)?;
-    let row_count: i64 =
-        conn.query_row(&format!("SELECT count(*) FROM {TABLE}"), [], |r| r.get(0))?;
+    let row_count = conn.first(&format!("SELECT count(*) FROM {TABLE}"), |row| row.int64(0))?;
 
     Ok(IngestResult {
         columns,
@@ -55,17 +54,13 @@ pub fn ingest(source: &Path, db_path: &Path, options: &ImportOptions) -> AppResu
 
 /// Read a table's column names and types via `PRAGMA table_info`.
 pub fn columns_of(conn: &Connection, table: &str) -> AppResult<Vec<ColumnInfo>> {
-    let mut stmt = conn.prepare(&format!("PRAGMA table_info('{}')", sql_str(table)))?;
-    let rows = stmt.query_map([], |row| {
-        Ok(ColumnInfo {
-            name: row.get::<_, String>(1)?,      // column 1: name
-            data_type: row.get::<_, String>(2)?, // column 2: type
-        })
-    })?;
-
+    let mut rows = conn.query(&format!("PRAGMA table_info('{}')", sql_str(table)))?;
     let mut columns = Vec::new();
-    for row in rows {
-        columns.push(row?);
+    while let Some(row) = rows.next()? {
+        columns.push(ColumnInfo {
+            name: row.text(1)?,
+            data_type: row.text(2)?,
+        });
     }
     Ok(columns)
 }

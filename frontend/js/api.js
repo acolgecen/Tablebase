@@ -1,16 +1,6 @@
-// Thin wrappers over the Rust commands. We use Tauri's invoke primitive
-// directly, so the frontend needs no npm packages or bundler and the complete
-// global Tauri API remains disabled.
-//
-// Tauri maps camelCase argument keys here to the snake_case Rust parameters,
-// and automatically tags each call with the *calling window*, so the backend
-// resolves the right per-window environment without us passing a label.
-
 import * as contract from "./contracts.js";
 
-// Tablebase needs only the invoke primitive. `withGlobalTauri` is disabled, so
-// the complete public Tauri API is not injected into the page.
-const invoke = window.__TAURI_INTERNALS__?.invoke ?? (() =>
+const invoke = window.tablebaseInvoke ?? (() =>
   Promise.reject(new Error("Tablebase commands are available only in the desktop app.")));
 
 /** Add supplied paths, or open the native multi-select picker, in this window. */
@@ -61,6 +51,11 @@ export function cancelQuery(queryId) {
 /** Export a query's full result set. Resolves to ExportInfo or null (cancelled). */
 export function exportResults(queryId) {
   return invoke("export_results", { queryId }).then(contract.optionalExportInfo);
+}
+
+/** Close the calling window. */
+export function closeWindow() {
+  return invoke("close_window");
 }
 
 /** Quit the application. */

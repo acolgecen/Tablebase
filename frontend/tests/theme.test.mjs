@@ -39,9 +39,7 @@ function setup({ dark = false, stored = null, blocked = false } = {}) {
         storage.set(key, value);
       },
     },
-    __TAURI_INTERNALS__: {
-      invoke: async (command, args) => nativeCalls.push({ command, ...args }),
-    },
+    tablebaseInvoke: async (command, args) => nativeCalls.push({ command, ...args }),
   };
   vm.runInNewContext(source, { window, document, console });
   documentEvents.get("DOMContentLoaded")();
